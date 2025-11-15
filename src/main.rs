@@ -89,7 +89,7 @@ fn main() {
 
 fn render_byte(byte: &u8, color0: &str, color1: &str, last_bit: usize) {
     for i in 0..last_bit {
-        if ((byte << i) & 0b10000000) == 0b10000000 {
+        if (byte & (0b10000000 >> i)) != 0 {
             print!("{}", color1);
         } else {
             print!("{}", color0);

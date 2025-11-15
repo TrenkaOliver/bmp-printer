@@ -5,7 +5,7 @@ fn main() {
     let file = fs::read("D:/BMP/Smile.bmp").expect("error reading the file");
 
     //handle BMP File header:
-    
+
     //0-1: extension identifier
     if &file[0..=1] != b"BM" {
         panic!("unexpected file format!");
@@ -70,7 +70,6 @@ fn main() {
     //render image:
     let last_bits = bits_per_row as usize % 8;
     let last_bits = if last_bits == 0 {8} else {last_bits};
-    println!("{}", last_bits);
     for row in &image {
         let mut bytes = row.iter();
         let last_byte = bytes.next_back();
@@ -83,8 +82,7 @@ fn main() {
         println!();
     }
 
-    println!("palette: 0: {}, 1: {}", color0, color1);
-
+    //only to not close the cmd after finishing the drawing
     let mut buff = String::new();
     io::stdin().read_line(&mut buff).expect("error");    
 }

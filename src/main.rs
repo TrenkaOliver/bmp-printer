@@ -1,4 +1,4 @@
-use std::{env::args, fs, io};
+use std::{env::args, fs, io, sync::RwLockWriteGuard};
 
 fn main() {
     let mut args = args();
@@ -31,11 +31,6 @@ fn main() {
 
     //28-29 bits/pixel, should be 1
     let bits_per_pixel = create_u16(&file, 28);
-    if bits_per_pixel != 24 && 
-    bits_per_pixel != 32 &&
-    bits_per_pixel != 1 {
-        panic!("unexpected bit/pixel count");
-    }
 
     //calculating row lenghth
     let bits_per_row = width * (bits_per_pixel as u32);
@@ -46,7 +41,7 @@ fn main() {
     //30-33 compression, should be 0
     let compression = create_u32(&file, 30);
 
-    if compression != 0 {
+    if compression != 0 && bits_per_pixel != 16 {
         panic!("unexpected compression!");
     }
     
@@ -56,6 +51,7 @@ fn main() {
     if start_at + pixel_array_size > file.len() as u32 {
         panic!("something's wrong with the file!");
     }
+
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -77,7 +73,37 @@ fn main() {
 
     //render image:
     if bits_per_pixel <= 8 {
-        
+        let palett_size = create_u32(&file, 46);
+        let palett_size = if palett_size == 0 {2u32.pow(bits_per_pixel as u32)} else {palett_size};
+        let palett_size = palett_size as usize;
+
+        let mut palett = Vec::with_capacity(palett_size);
+        for i in 0..palett_size {
+            let byte_idx = 54 + i * 4;
+            palett.push((
+                file[byte_idx + 2],
+                file[byte_idx + 1],
+                file[byte_idx],
+            ));
+        }
+        print_with_palette(&pixel_vec, bits_per_pixel, &palett);
+
+    } else if bits_per_pixel == 16 {
+        let mask = match compression {
+            0 => (
+                0b0111_1100_0000_0000_u16, //red
+                0b0000_0011_1110_0000_u16, //green
+                0b0000_0000_0001_1111_u16, //blue
+            ),
+            3=> (
+                create_u16(&file, 54), //red
+                create_u16(&file, 58), //green
+                create_u16(&file, 62), //blue
+            ),
+            other => panic!("unexpected compression: {}", other),
+        };
+
+        print_16bit(&pixel_vec, width, &mask);
     } else {
         print_true_color(&pixel_vec, width, bits_per_pixel);
     }
@@ -86,6 +112,23 @@ fn main() {
     let mut buff = String::new();
     io::stdin().read_line(&mut buff).expect("error");
     
+}
+
+fn print_16bit(pixels: &[&[u8]], width: u32, mask: &(u16, u16, u16)) {
+    let mut image = String::new();
+    let trailing_zeros = (mask.0.trailing_zeros(), mask.1.trailing_zeros(), mask.2.trailing_zeros());
+    for row in pixels.iter() {
+        for pixel_idx in 0..width as usize {
+            let pixel = create_u16(&row, pixel_idx * 2);
+            let r = (pixel & mask.0) >> trailing_zeros.0;
+            let g = (pixel & mask.1) >> trailing_zeros.1;
+            let b = (pixel & mask.2) >> trailing_zeros.2;
+            image.push_str(&format!("\x1b[38;2;{};{};{}m██\x1b[0m", r, g, b));
+        }
+        image.push('\n');
+    }
+
+    println!("{}", image);
 }
 
 fn print_true_color(pixels:&[&[u8]], width: u32, bits_per_pixel: u16) {
@@ -97,6 +140,22 @@ fn print_true_color(pixels:&[&[u8]], width: u32, bits_per_pixel: u16) {
             let g = row[byte_idx + 1];
             let b = row[byte_idx];
             image.push_str(&format!("\x1b[38;2;{};{};{}m██\x1b[0m", r, g, b));
+        }
+        image.push('\n');
+    }
+
+    println!("{}", image);
+}
+
+fn print_with_palette(pixels:&[&[u8]], bits_per_pixel: u16, palett: &[(u8, u8, u8)]) {
+    let mut image = String::new();
+    let compare_to = 0b1111_1111_u8 >> (8 - bits_per_pixel);
+    for row in pixels.iter() {
+        for byte in row.iter() {
+            for shift in (0..8 / bits_per_pixel).rev() {
+                let palett_idx = (byte >> shift & compare_to) as usize;
+                image.push_str(&format!("\x1b[38;2;{};{};{}m██\x1b[0m", palett[palett_idx].0, palett[palett_idx].1, palett[palett_idx].2));
+            }
         }
         image.push('\n');
     }

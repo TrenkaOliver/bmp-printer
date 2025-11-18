@@ -1,4 +1,4 @@
-use std::{env::args, fs, io, sync::RwLockWriteGuard};
+use std::{env::args, fs, io};
 
 fn main() {
     let mut args = args();
